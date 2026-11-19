@@ -1,1 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mina de Cristal</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" width="960" height="600"></canvas>
+<script src="main.js"></script>
+</body>
+</html>
 
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#000}
+body{display:flex;justify-content:center;align-items:center;overflow:hidden}
+canvas{display:block;width:min(96vw,960px);height:auto;aspect-ratio:960/600}
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=960,H=600,TS=40,GRAV=1500,SPD=210,JUMP=-540;
+
+// # roca   = plataforma   C cristal   S púas   E limo   X puerta   . vacío
+const LEVELS=[
+[
+"........................................",
+"........................................",
+"........................................",
+"........................................",
+"......................C.................",
+".....................====...............",
+"................C.......................",
+"...............====.....................",
+"...........C............................",
+"..........====..........................",
+".....C..................................",
+"....====................................",
+"........................SS..E.C......X..",
+"################...#####################",
+"################...#####################"
+],
+[
+"........................................",
+"........................................",
+"........................................",
+"........................................",
+"........................................",
+"........................................",
+"...............C..........C.............",
+".............====........====...........",
+".........C..........C...........C.......",
+"........====.......====........====.....",
+"....C...................................",
+"...====.................................",
+"..................SS....E........E...X..",
+"##########.....#########################",
+"##########.....#########################"
+],
+[
+"........................................",
+"........................................",
+"............................C......X....",
+"...........................====..=====..",
+"......................C.................",
+".....................====...............",
+"................C.......................",
+"...............====.....................",
+"...........EC...........................",
+"..........====..........................",
+"......C.................................",
+".....====...............................",
+"................SS.........SS.......E...",
+"####################...#################",
+"####################...#################"
+]
+];
+
+const kb={},pend={};let click=false;
+addEventListener('keydown',e=>{
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  if(!kb[e.code]&&!e.repeat)pend[e.code]=true;
+  kb[e.code]=true;
+});
+addEventListener('keyup',e=>{kb[e.code]=false;});
+cv.addEventListener('mousedown',()=>{click=true;});
+const go=()=>!!(pend.Enter||pend.Space||click);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ov=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+
+let gs='MENU',lvl=0,map=[],cols=0,rows=0,total=0,left=0,lives=3,score=0,cam=0,tt=0,stateT=0;
+let enemies=[],parts=[];
+const p={x:0,y:0,w:22,h:30,vx:0,vy:0,ground:false,coy:0,buf:0,face:1,inv:0};
+
+const tile=(c,r)=>(r>=0&&r<rows&&c>=0&&c<cols&&map[r][c])||'.';
+const solid=(c,r)=>c<0||c>=cols||(r>=0&&r<rows&&(tile(c,r)==='#'||tile(c,r)==='='));
+
+function hits(x,y,w,h){
+  const r1=Math.floor((y+h-1)/TS),c1=Math.floor((x+w-1)/TS);
+  for(let r=Math.floor(y/TS);r<=r1;r++)for(let c=Math.floor(x/TS);c<=c1;c++)if(solid(c,r))return true;
+  return false;
+}
+function moveBox(o,dx,dy){
+  const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/4)),sx=dx/n,sy=dy/n;
+  let hx=false,hy=false;
+  for(let i=0;i<n;i++){
+    if(hits(o.x+sx,o.y,o.w,o.h))hx=true;else o.x+=sx;
+    if(hits(o.x,o.y+sy,o.w,o.h))hy=true;else o.y+=sy;
+  }
+  return{hx,hy};
+}
+function eachTile(o,fn){
+  const r1=Math.floor((o.y+o.h-1)/TS),c1=Math.floor((o.x+o.w-1)/TS);
+  for(let r=Math.floor(o.y/TS);r<=r1;r++)for(let c=Math.floor(o.x/TS);c<=c1;c++)fn(tile(c,r),c,r);
+}
+function burst(x,y,c,n){
+  for(let i=0;i<n;i++){const a=Math.random()*6.283,s=40+Math.random()*120;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,t:0.5,c});}
+}
+
+function loadLevel(i){
+  lvl=i;rows=LEVELS[i].length;cols=LEVELS[i][0].length;
+  map=LEVELS[i].map(s=>s.split(''));
+  enemies=[];parts=[];total=0;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const t=map[r][c];
+    if(t==='C')total++;
+    if(t==='E'){enemies.push({x:c*TS+7,y:r*TS+TS-20,w:26,h:20,dir:-1,vy:0,ground:false});map[r][c]='.';}
+  }
+  left=total;
+  Object.assign(p,{x:TS*1.5-p.w/2,y:TS*11,vx:0,vy:0,inv:0});
+  cam=0;
+}
+function newGame(){lives=3;score=0;loadLevel(0);gs='PLAY';}
+function hurt(){
+  if(p.inv>0||gs!=='PLAY')return;
+  lives--;
+  if(lives<=0){gs='OVER';stateT=1.2;return;}
+  loadLevel(lvl);p.inv=1.5;
+}
+
+function updPlayer(dt){
+  const dir=((kb.ArrowRight||kb.KeyD)?1:0)-((kb.ArrowLeft||kb.KeyA)?1:0);
+  if(dir)p.face=dir;
+  p.vx=dir*SPD;
+  p.vy=Math.min(900,p.vy+GRAV*dt);
+  p.coy=p.ground?0.1:p.coy-dt;
+  p.buf=(pend.Space||pend.KeyW||pend.ArrowUp)?0.12:p.buf-dt;
+  if(p.buf>0&&p.coy>0){p.vy=JUMP;p.buf=0;p.coy=0;}
+  if(p.vy<-150&&!(kb.Space||kb.KeyW||kb.ArrowUp))p.vy=-150;
+  const r=moveBox(p,p.vx*dt,p.vy*dt);
+  if(r.hx)p.vx=0;
+  if(r.hy){p.ground=p.vy>0;p.vy=0;}else p.ground=false;
+  p.inv-=dt;
+  let dead=p.y>rows*TS,clear=false;
+  eachTile(p,(t,c,r)=>{
+    if(t==='S')dead=true;
+    else if(t==='C'){map[r][c]='.';left--;score+=10;burst(c*TS+TS/2,r*TS+TS/2,'#5fe3ff',10);}
+    else if(t==='X'&&left===0)clear=true;
+  });
+  if(dead)hurt();
+  else if(clear){gs='CLEAR';stateT=2.2;}
+}
+
+function updEnemies(dt){
+  for(const e of enemies){
+    e.vy=Math.min(900,e.vy+GRAV*dt);
+    if(e.ground&&!solid(Math.floor((e.x+(e.dir>0?e.w+2:-2))/TS),Math.floor((e.y+e.h+2)/TS)))e.dir*=-1;
+    const r=moveBox(e,e.dir*60*dt,e.vy*dt);
+    if(r.hx)e.dir*=-1;
+    if(r.hy){e.ground=e.vy>0;e.vy=0;}else e.ground=false;
+  }
+  for(const e of enemies){
+    if(e.dead||!ov(p,e))continue;
+    if(p.vy>0&&p.y+p.h-e.y<12){e.dead=true;p.vy=-420;score+=50;burst(e.x+e.w/2,e.y,'#5dbb4d',12);}
+    else{hurt();return;}
+  }
+  enemies=enemies.filter(e=>!e.dead);
+}
+
+function update(dt){
+  tt+=dt;
+  if(gs==='CLEAR'){
+    stateT-=dt;
+    if(stateT<=0){if(lvl+1<LEVELS.length){loadLevel(lvl+1);gs='PLAY';}else{gs='WIN';stateT=1.2;}}
+    return;
+  }
+  if(gs!=='PLAY'){stateT-=dt;if(stateT<=0&&go())newGame();return;}
+  updPlayer(dt);
+  if(gs==='PLAY')updEnemies(dt);
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=400*dt;q.t-=dt;}
+  parts=parts.filter(q=>q.t>0);
+  cam=clamp(p.x+p.w/2-W/2,0,cols*TS-W);
+}
+
+function card(t1,c,t2){
+  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,0,W,H);
+  ctx.textAlign='center';ctx.fillStyle=c;ctx.font='bold 44px Georgia, serif';ctx.fillText(t1,W/2,260);
+  ctx.fillStyle='#ddd';ctx.font='18px monospace';ctx.fillText(t2,W/2,305);
+}
+
+function drawMenu(){
+  ctx.textAlign='center';
+  ctx.fillStyle='#5fe3ff';ctx.font='bold 48px Georgia, serif';ctx.fillText('MINA DE CRISTAL',W/2,150);
+  ctx.fillStyle='#bdb49a';ctx.font='16px monospace';
+  ctx.fillText('Recoge todos los cristales de cada nivel y llega a la puerta.',W/2,200);
+  ctx.fillText('Aplasta limos saltando sobre ellos. Evita púas y abismos.',W/2,226);
+  ctx.fillText('Tienes 3 vidas para completar los 3 niveles.',W/2,252);
+  ctx.fillStyle='#777';ctx.font='14px monospace';
+  ctx.fillText('← → / A D mover · Espacio / W / ↑ saltar (mantén para saltar más alto)',W/2,320);
+  ctx.globalAlpha=0.5+0.5*Math.sin(tt*3);
+  ctx.fillStyle='#ffe066';ctx.font='bold 20px monospace';
+  ctx.fillText('Pulsa Enter, Espacio o haz clic para empezar',W/2,420);
+  ctx.globalAlpha=1;
+}
+
+function draw(){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#1b1630');g.addColorStop(1,'#0c1a22');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(gs==='MENU'){drawMenu();return;}
+
+  const c0=Math.max(0,Math.floor(cam/TS)),c1=Math.min(cols-1,Math.floor((cam+W)/TS));
+  for(let r=0;r<rows;r++)for(let c=c0;c<=c1;c++){
+    const t=tile(c,r),x=c*TS-cam,y=r*TS;
+    if(t==='#'){ctx.fillStyle='#4a3f5c';ctx.fillRect(x,y,TS,TS);ctx.fillStyle='#3a3048';ctx.fillRect(x+4,y+4,TS-8,TS-8);}
+    else if(t==='='){ctx.fillStyle='#7a5a30';ctx.fillRect(x,y,TS,TS);ctx.fillStyle='#a57a44';ctx.fillRect(x,y,TS,6);ctx.fillStyle='#5a4424';ctx.fillRect(x+6,y+16,TS-12,3);}
+    else if(t==='S'){ctx.fillStyle='#ddd';for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x+k*13,y+TS);ctx.lineTo(x+k*13+6.5,y+TS-22);ctx.lineTo(x+k*13+13,y+TS);ctx.fill();}}
+    else if(t==='C'){const b=Math.sin(tt*4+c)*2;ctx.fillStyle='#5fe3ff';ctx.beginPath();ctx.moveTo(x+TS/2,y+7+b);ctx.lineTo(x+TS-10,y+TS/2+b);ctx.lineTo(x+TS/2,y+TS-7+b);ctx.lineTo(x+10,y+TS/2+b);ctx.closePath();ctx.fill();}
+    else if(t==='X'){ctx.fillStyle=left===0?'#ffe066':'#333';ctx.fillRect(x+6,y+2,TS-12,TS-2);ctx.fillStyle='#000';ctx.fillRect(x+12,y+10,TS-24,TS-12);}
+  }
+
+  for(const e of enemies){
+    const x=e.x-cam,y=e.y;
+    ctx.fillStyle='#5dbb4d';ctx.beginPath();ctx.ellipse(x+e.w/2,y+e.h/2+2,e.w/2,e.h/2,0,0,6.283);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x+e.w*0.35,y+7,3.5,0,6.283);ctx.arc(x+e.w*0.7,y+7,3.5,0,6.283);ctx.fill();
+    ctx.fillStyle='#111';ctx.fillRect(x+e.w*0.35+e.dir*1.5-1,y+6,2,2);ctx.fillRect(x+e.w*0.7+e.dir*1.5-1,y+6,2,2);
+  }
+
+  if((gs==='PLAY'||gs==='CLEAR')&&!(p.inv>0&&Math.floor(p.inv*12)%2)){
+    const x=p.x-cam,y=p.y;
+    ctx.fillStyle='#2a6fd6';ctx.fillRect(x+2,y+11,18,19);
+    ctx.fillStyle='#f0c08a';ctx.fillRect(x+4,y+4,14,10);
+    ctx.fillStyle='#d62828';ctx.fillRect(x,y,22,6);
+    ctx.fillStyle='#ffe066';ctx.fillRect(p.face>0?x+20:x-2,y+2,4,4);
+    ctx.fillStyle='#222';ctx.fillRect(x+(p.face>0?12:6),y+8,2,2);
+  }
+
+  for(const q of parts){ctx.globalAlpha=Math.max(0,q.t*2);ctx.fillStyle=q.c;ctx.fillRect(q.x-cam-2,q.y-2,4,4);}
+  ctx.globalAlpha=1;
+
+  ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,30);
+  ctx.font='bold 15px monospace';ctx.textAlign='left';
+  ctx.fillStyle='#ffe066';ctx.fillText(`NIVEL ${lvl+1}/${LEVELS.length}`,12,21);
+  ctx.fillStyle='#5fe3ff';ctx.fillText(`CRISTALES ${total-left}/${total}`,200,21);
+  ctx.fillStyle='#ff6b6b';ctx.fillText(`VIDAS ${'♥'.repeat(Math.max(0,lives))}`,420,21);
+  ctx.fillStyle='#eee';ctx.textAlign='right';ctx.fillText(`PUNTOS ${score}`,W-12,21);
+
+  if(gs==='CLEAR')card('¡Nivel completado!','#ffe066','Siguiente nivel...');
+  if(gs==='OVER')card('HAS PERDIDO','#ff6b6b',`Puntos: ${score} · Enter o clic para reintentar`);
+  if(gs==='WIN')card('¡MINA CONQUISTADA!','#ffe066',`Puntos finales: ${score} · Enter para jugar otra vez`);
+}
+
+let last=0;
+function loop(ts){
+  const dt=Math.min((ts-last)/1000,0.05);last=ts;
+  update(dt);draw();
+  click=false;
+  for(const k in pend)delete pend[k];
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
