@@ -1,0 +1,21 @@
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#12081a;color:#f3ead6;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#hud{position:fixed;left:0;right:0;top:0;height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 18px;background:linear-gradient(180deg,#342039,#1a0f1f 88%);border-bottom:1px solid #8a5360;box-shadow:0 4px 18px rgba(0,0,0,.35);z-index:2}
+#hud>div:first-child{min-width:0;flex:1}
+#title{font-family:Georgia,"Times New Roman",serif;font-size:17px;color:#f2b04c;text-shadow:0 1px 5px rgba(242,176,76,.28);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#goal{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#side{text-align:right;flex-shrink:0}
+#pips{display:flex;gap:3px;justify-content:flex-end;margin-bottom:5px}
+.pip{width:8px;height:8px;border:1px solid #4d6b9c;border-radius:2px}
+.pip.on{background:#f2b04c;border-color:#f2b04c}
+.pip.cur{border-color:#f2b04c;box-shadow:0 0 0 2px rgba(242,176,76,.3)}
+#stats{font-size:13px;white-space:nowrap}
+canvas{position:fixed;left:0;top:0}
+#ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(6,12,26,.86);z-index:3;text-align:center;padding:24px}
+#ov h2{margin:0;font-family:Georgia,serif;font-weight:400;font-size:30px;color:#f2b04c}
+#ov p{margin:0;max-width:460px;line-height:1.55;opacity:.88}
+#oc{font-size:12px;opacity:.55;max-width:460px;line-height:1.5}
+#ob{margin-top:8px;padding:11px 26px;border:1px solid #ffe1a0;border-radius:7px;background:linear-gradient(180deg,#ffd978,#d88932);box-shadow:0 4px 0 #80502d,0 8px 18px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.55);color:#1c1400;font:700 16px system-ui,sans-serif;cursor:pointer;transition:transform .12s,box-shadow .12s}
+#ob:hover{transform:translateY(-2px);box-shadow:0 6px 0 #80502d,0 10px 20px rgba(0,0,0,.35),inset 0 1px rgba(255,255,255,.55)}
+#ob:active{transform:translateY(2px);box-shadow:0 2px 0 #80502d,inset 0 1px rgba(255,255,255,.4)}
